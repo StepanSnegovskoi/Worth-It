@@ -201,7 +201,7 @@ class SaveItemViewModel @AssistedInject constructor(
             }
 
             is SaveItemCommand.SelectImage -> {
-                savedStateHandle[KEY_IMAGE_PATH] = command.uri
+                savedStateHandle[KEY_IMAGE_PATH] = command.uri.toString()
             }
 
             is SaveItemCommand.ChangeDescription -> {
