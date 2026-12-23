@@ -5,9 +5,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.metes.worthit.core.common.DefaultDispatcher
+import com.metes.worthit.core.domain.error.Error
 import com.metes.worthit.core.domain.usecase.DeleteItemUseCase
 import com.metes.worthit.core.domain.usecase.DeleteItemsUseCase
 import com.metes.worthit.core.domain.usecase.ObserveItemsUseCase
+import com.metes.worthit.core.domain.utils.onError
+import com.metes.worthit.core.domain.utils.onSuccess
 import com.metes.worthit.feature.items.mapper.toUiModels
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
@@ -70,8 +73,12 @@ class ItemsViewModel @Inject constructor(
         when (command) {
             is ItemsCommand.DeleteItem -> {
                 viewModelScope.launch {
-                    deleteItemUseCase(command.itemId, command.itemLocalImagePath)
-                    selectedItemIds.value -= command.itemId
+                    val result = deleteItemUseCase(command.itemId, command.itemLocalImagePath)
+                    result.onError { errors ->
+                        _events.send(ItemsEvent.ShowErrors(errors))
+                    }.onSuccess {
+                        selectedItemIds.value -= command.itemId
+                    }
                 }
             }
 
@@ -98,11 +105,16 @@ class ItemsViewModel @Inject constructor(
                     .toSet()
 
                 viewModelScope.launch {
-                    deleteItemsUseCase(
+                    val result = deleteItemsUseCase(
                         itemIds = command.itemIds.toList(),
                         itemLocalImagePaths = selectedItemsLocalPaths,
                     )
-                    selectedItemIds.update { it - command.itemIds }
+
+                    result.onError { errors ->
+                        _events.send(ItemsEvent.ShowErrors(errors))
+                    }.onSuccess {
+                        selectedItemIds.update { it - command.itemIds }
+                    }
                 }
             }
 
@@ -157,6 +169,7 @@ sealed interface ItemsCommand {
 
 sealed interface ItemsEvent {
     data class NavigateToSaveItem(val itemId: Int) : ItemsEvent
+    data class ShowErrors(val errors: List<Error>) : ItemsEvent
 }
 
 @Immutable

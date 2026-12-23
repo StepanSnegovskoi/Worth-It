@@ -4,19 +4,26 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -24,13 +31,16 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.metes.worthit.core.designsystem.component.defaults.WorthItFloatingActionButtonDefaults
 import com.metes.worthit.core.designsystem.component.preview.PreviewBottomTab
 import com.metes.worthit.core.designsystem.component.preview.ThemePreviewConfig
 import com.metes.worthit.core.designsystem.component.preview.ThemePreviewParameter
 import com.metes.worthit.core.designsystem.component.preview.WorthItScreenPreview
 import com.metes.worthit.core.designsystem.component.progress.LoadingScreen
+import com.metes.worthit.core.designsystem.snackbar.WorthItSnackbar
 import com.metes.worthit.core.designsystem.theme.AppTheme
 import com.metes.worthit.core.presentation.ObserveAsEvents
+import com.metes.worthit.core.presentation.toUiText
 import com.metes.worthit.feature.items.component.Items
 import com.metes.worthit.feature.items.component.ItemsFloatingActionButtons
 import com.metes.worthit.feature.items.component.SearchBar
@@ -38,6 +48,7 @@ import com.metes.worthit.feature.items.component.Warning
 import com.metes.worthit.feature.items.component.bottomButtonSpaceAround
 import com.metes.worthit.feature.items.component.scrollableBottomButtonClearance
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 @Composable
 fun ItemsRoute(
@@ -49,10 +60,20 @@ fun ItemsRoute(
     val uiState by viewModel.itemsUiState.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
             is ItemsEvent.NavigateToSaveItem -> onNavigateToEditingItem(event.itemId)
+            is ItemsEvent.ShowErrors -> event.errors.firstOrNull()?.let { error ->
+                launch {
+                    snackbarHostState.showSnackbar(
+                        message = error.toUiText().asString(context),
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            }
         }
     }
 
@@ -61,6 +82,7 @@ fun ItemsRoute(
 
         is ItemsUiState.Success -> ItemsScreen(
             uiState = currentState,
+            snackbarHostState = snackbarHostState,
             searchQuery = searchQuery,
             focusManager = focusManager,
             modifier = modifier,
@@ -90,9 +112,11 @@ fun ItemsRoute(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ItemsScreen(
     uiState: ItemsUiState.Success,
+    snackbarHostState: SnackbarHostState,
     searchQuery: String,
     focusManager: FocusManager,
     modifier: Modifier = Modifier,
@@ -106,6 +130,7 @@ internal fun ItemsScreen(
     onCleanClickSearchQuery: () -> Unit,
 ) {
     val itemsState = rememberLazyListState()
+    val isImeVisible = WindowInsets.isImeVisible
 
     Box(
         modifier = modifier
@@ -180,6 +205,19 @@ internal fun ItemsScreen(
             onItemsDeleteClick = onItemsDeleteClick,
             onUnselectItemsClick = onUnselectItemsClick,
         )
+
+        WorthItSnackbar(
+            snackbarHostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    bottom = if (isImeVisible) {
+                        0.dp
+                    } else {
+                        WorthItFloatingActionButtonDefaults.scrollableFabClearance
+                    },
+                ),
+        )
     }
 }
 
@@ -218,6 +256,7 @@ private fun ItemsScreenPreview(
                     }
                 },
             ),
+            snackbarHostState = SnackbarHostState(),
             searchQuery = "Car",
             focusManager = LocalFocusManager.current,
             modifier = modifier,

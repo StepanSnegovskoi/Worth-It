@@ -64,7 +64,7 @@ class DeleteItemUseCaseTest {
             val result = deleteItemUseCase(testItem.id, testItem.imageLocalPath)
 
             assertTrue(result is Result.Error)
-            assertEquals(BusinessError.ItemFailedToDelete, result.data)
+            assertEquals(listOf(BusinessError.ItemFailedToDelete), result.data)
         }
 
     @Test
@@ -76,7 +76,7 @@ class DeleteItemUseCaseTest {
             val result = deleteItemUseCase(testItem.id, testItem.imageLocalPath)
 
             assertTrue(result is Result.Error)
-            assertEquals(BusinessError.ItemFailedToDelete, result.data)
+            assertEquals(listOf(BusinessError.ItemFailedToDelete), result.data)
         }
 
     @Test

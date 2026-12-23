@@ -5,8 +5,10 @@ import app.cash.turbine.test
 import com.metes.worthit.core.domain.usecase.DeleteItemUseCase
 import com.metes.worthit.core.domain.usecase.DeleteItemsUseCase
 import com.metes.worthit.core.domain.usecase.ObserveItemsUseCase
+import com.metes.worthit.core.domain.utils.Result
 import com.metes.worthit.core.testing.MainDispatcherRule
 import com.metes.worthit.core.testing.testItem
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -39,8 +41,8 @@ class ItemsViewModelTest {
 
     @Before
     fun setup() {
-        deleteItemUseCase = mockk(relaxed = true)
-        deleteItemsUseCase = mockk(relaxed = true)
+        deleteItemUseCase = mockk()
+        deleteItemsUseCase = mockk()
         observeItemsUseCase = mockk()
         savedStateHandle = SavedStateHandle()
 
@@ -216,6 +218,10 @@ class ItemsViewModelTest {
 
     @Test
     fun `DeleteItem executes useCase and removes item from selected ids`() = runTest {
+        coEvery {
+            deleteItemUseCase(1, "/path/1")
+        } returns Result.Success(Unit)
+
         val viewModel = createViewModel()
 
         viewModel.itemsUiState.test {
@@ -239,6 +245,10 @@ class ItemsViewModelTest {
 
     @Test
     fun `DeleteItems resolves local paths and calls deleteItemsUseCase`() = runTest {
+        coEvery {
+            deleteItemsUseCase(any(), any())
+        } returns Result.Success(Unit)
+
         val viewModel = createViewModel()
 
         viewModel.itemsUiState.test {

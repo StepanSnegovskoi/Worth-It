@@ -32,6 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -46,6 +48,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -62,6 +65,7 @@ import com.metes.worthit.core.designsystem.component.animation.WorthItAnimatedVi
 import com.metes.worthit.core.designsystem.component.button.WorthItIconButton
 import com.metes.worthit.core.designsystem.component.defaults.WorthItCardDefaults
 import com.metes.worthit.core.designsystem.component.defaults.WorthItFloatingActionButtonDefaults
+import com.metes.worthit.core.designsystem.component.error.ErrorScreen
 import com.metes.worthit.core.designsystem.component.image.WorthItIcon
 import com.metes.worthit.core.designsystem.component.image.WorthItSubcomposeImage
 import com.metes.worthit.core.designsystem.component.nav.WorthItTopAppBar
@@ -71,12 +75,19 @@ import com.metes.worthit.core.designsystem.component.preview.ThemePreviewParamet
 import com.metes.worthit.core.designsystem.component.preview.WorthItScreenPreview
 import com.metes.worthit.core.designsystem.component.progress.LoadingScreen
 import com.metes.worthit.core.designsystem.component.text.WorthItText
+import com.metes.worthit.core.designsystem.snackbar.WorthItSnackbar
 import com.metes.worthit.core.designsystem.theme.AppTheme
 import com.metes.worthit.core.designsystem.util.rememberDateFormatter
 import com.metes.worthit.core.domain.entity.Currency
+import com.metes.worthit.core.domain.error.BusinessError
 import com.metes.worthit.core.presentation.ObserveAsEvents
 import com.metes.worthit.core.presentation.UiText
-import com.metes.worthit.feature.save.item.R
+import com.metes.worthit.core.presentation.toUiText
+import com.metes.worthit.feature.save.item.SaveItemCommand.ChangeCurrency
+import com.metes.worthit.feature.save.item.SaveItemCommand.ChangeDescription
+import com.metes.worthit.feature.save.item.SaveItemCommand.ChangeName
+import com.metes.worthit.feature.save.item.SaveItemCommand.ChangePrice
+import com.metes.worthit.feature.save.item.SaveItemCommand.SelectBoughtDate
 import com.metes.worthit.feature.save.item.component.button.SaveItemFloatingActionButton
 import com.metes.worthit.feature.save.item.component.button.SaveItemTopBarButton
 import com.metes.worthit.feature.save.item.component.currency.CurrenciesDialog
@@ -88,6 +99,7 @@ import com.metes.worthit.feature.save.item.component.input.field.PriceField
 import com.metes.worthit.feature.save.item.component.time.unit.PricePerTimeUnitField
 import java.time.Instant
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 @Composable
 fun SaveItemRoute(
@@ -100,6 +112,8 @@ fun SaveItemRoute(
     val name by viewModel.name.collectAsStateWithLifecycle()
     val price by viewModel.price.collectAsStateWithLifecycle()
     val description by viewModel.description.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     val nameFocusRequester = remember { FocusRequester() }
     val priceFocusRequester = remember { FocusRequester() }
@@ -116,13 +130,25 @@ fun SaveItemRoute(
             SaveItemEvent.NavigateToPreviousScreen -> onNavigateToItems()
 
             is SaveItemEvent.ShowErrors -> {
-                val currentState = uiState
+                val error = event.errors.firstOrNull() ?: return@ObserveAsEvents
 
-                if (currentState is SaveItemUiState.Success) {
-                    if (currentState.nameError != null) {
+                when (error) {
+                    BusinessError.ItemNameIsBlank -> {
                         nameFocusRequester.requestFocus()
-                    } else if (currentState.priceError != null) {
+                    }
+
+                    BusinessError.ItemPriceCanContainOnlyNumbers,
+                    is BusinessError.ItemPriceCantBeMoreThan,
+                    BusinessError.ItemPriceCantBeNegative,
+                    -> {
                         priceFocusRequester.requestFocus()
+                    }
+
+                    else -> launch {
+                        snackbarHostState.showSnackbar(
+                            message = error.toUiText().asString(context),
+                            duration = SnackbarDuration.Short,
+                        )
                     }
                 }
             }
@@ -134,6 +160,7 @@ fun SaveItemRoute(
 
         is SaveItemUiState.Success -> SaveItemScreen(
             uiState = currentState,
+            snackbarHostState = snackbarHostState,
             name = name,
             description = description,
             price = price,
@@ -141,10 +168,10 @@ fun SaveItemRoute(
             priceFocusRequester = priceFocusRequester,
             modifier = modifier,
             onAddItemClick = { viewModel.processCommand(SaveItemCommand.SaveItem) },
-            onNameChange = { viewModel.processCommand(SaveItemCommand.ChangeName(it)) },
-            onPriceChange = { viewModel.processCommand(SaveItemCommand.ChangePrice(it)) },
+            onNameChange = { viewModel.processCommand(ChangeName(it)) },
+            onPriceChange = { viewModel.processCommand(ChangePrice(it)) },
             onDescriptionChange = {
-                viewModel.processCommand(SaveItemCommand.ChangeDescription(it))
+                viewModel.processCommand(ChangeDescription(it))
             },
             onBackClick = onBackClick,
             onImageClick = {
@@ -152,14 +179,20 @@ fun SaveItemRoute(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                 )
             },
-            onCurrencyChange = { viewModel.processCommand(SaveItemCommand.ChangeCurrency(it)) },
+            onCurrencyChange = { viewModel.processCommand(ChangeCurrency(it)) },
             onRemoveImageClick = { viewModel.processCommand(SaveItemCommand.RemoveImage) },
             onRemoveNameClick = { viewModel.processCommand(SaveItemCommand.RemoveName) },
             onRemoveItemClick = { viewModel.processCommand(SaveItemCommand.RemoveItem) },
             onRemoveDescriptionClick = {
                 viewModel.processCommand(SaveItemCommand.RemoveDescription)
             },
-            onSelectBoughtDate = { viewModel.processCommand(SaveItemCommand.SelectBoughtDate(it)) },
+            onSelectBoughtDate = { viewModel.processCommand(SelectBoughtDate(it)) },
+        )
+
+        is SaveItemUiState.Error -> ErrorScreen(
+            message = currentState.message.asString(),
+            onClick = onNavigateToItems,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
@@ -168,6 +201,7 @@ fun SaveItemRoute(
 @Composable
 internal fun SaveItemScreen(
     uiState: SaveItemUiState.Success,
+    snackbarHostState: SnackbarHostState,
     name: String,
     description: String,
     price: String,
@@ -351,6 +385,19 @@ internal fun SaveItemScreen(
                 onAddItemClick()
             }
         }
+
+        WorthItSnackbar(
+            snackbarHostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    bottom = if (isImeVisible) {
+                        0.dp
+                    } else {
+                        WorthItFloatingActionButtonDefaults.scrollableFabClearance
+                    },
+                ),
+        )
     }
 }
 
@@ -449,6 +496,7 @@ private fun SaveItemScreenPreview(
                 priceError = UiText.StringResource(R.string.price_must_be_a_number),
                 isEditingMode = true,
             ),
+            snackbarHostState = SnackbarHostState(),
             name = "Bike",
             price = "1999",
             description = "This is my first bike",

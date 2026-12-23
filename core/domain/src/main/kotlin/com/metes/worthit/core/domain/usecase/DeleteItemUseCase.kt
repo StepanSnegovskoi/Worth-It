@@ -12,12 +12,15 @@ class DeleteItemUseCase @Inject constructor(
     private val itemsRepository: ItemsRepository,
     private val internalRepository: StorageRepository,
 ) {
-    suspend operator fun invoke(itemId: Int, itemLocalImagePath: String?): Result<Unit, Error> {
+    suspend operator fun invoke(
+        itemId: Int,
+        itemLocalImagePath: String?,
+    ): Result<Unit, List<Error>> {
         return try {
             val isDeletedFromDb = itemsRepository.deleteItem(itemId)
 
             if (!isDeletedFromDb) {
-                return Result.Error(BusinessError.ItemFailedToDelete)
+                return Result.Error(listOf(BusinessError.ItemFailedToDelete))
             }
 
             if (!itemLocalImagePath.isNullOrBlank()) {
@@ -28,7 +31,7 @@ class DeleteItemUseCase @Inject constructor(
         } catch (c: CancellationException) {
             throw c
         } catch (_: Exception) {
-            Result.Error(BusinessError.ItemFailedToDelete)
+            Result.Error(listOf(BusinessError.ItemFailedToDelete))
         }
     }
 }

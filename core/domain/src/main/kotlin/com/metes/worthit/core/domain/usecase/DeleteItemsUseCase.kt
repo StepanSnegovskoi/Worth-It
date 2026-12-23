@@ -15,7 +15,7 @@ class DeleteItemsUseCase @Inject constructor(
     suspend operator fun invoke(
         itemIds: List<Int>,
         itemLocalImagePaths: Set<String?>,
-    ): Result<Unit, Error> = try {
+    ): Result<Unit, List<Error>> = try {
         itemsRepository.deleteItems(itemIds)
 
         itemLocalImagePaths.forEach { path ->
@@ -26,6 +26,6 @@ class DeleteItemsUseCase @Inject constructor(
     } catch (c: CancellationException) {
         throw c
     } catch (_: Exception) {
-        Result.Error(BusinessError.ItemFailedToDelete)
+        Result.Error(listOf(BusinessError.ItemFailedToDelete))
     }
 }

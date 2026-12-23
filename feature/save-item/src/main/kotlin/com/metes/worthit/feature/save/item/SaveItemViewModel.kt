@@ -14,6 +14,7 @@ import com.metes.worthit.core.domain.entity.Currency
 import com.metes.worthit.core.domain.entity.TimeUnit
 import com.metes.worthit.core.domain.entity.between
 import com.metes.worthit.core.domain.entity.calculatePrice
+import com.metes.worthit.core.domain.error.BusinessError
 import com.metes.worthit.core.domain.error.Error
 import com.metes.worthit.core.domain.usecase.DeleteItemUseCase
 import com.metes.worthit.core.domain.usecase.GetItemByIdUseCase
@@ -70,7 +71,9 @@ class SaveItemViewModel @AssistedInject constructor(
     private var previousImageLocalPath: String? = null
     private val initialSelectedDateMillis = LocalDate.now(clock).toUtcEpochMilli()
 
-    private val isInitializingFlow = MutableStateFlow(true)
+    private val initializationState = MutableStateFlow<InitializationState>(
+        InitializationState.Loading,
+    )
     private val isSavingFlow = MutableStateFlow(false)
 
     private val hasAttemptedSaveFlow = savedStateHandle.getStateFlow(KEY_HAS_ATTEMPTED_SAVE, false)
@@ -144,10 +147,13 @@ class SaveItemViewModel @AssistedInject constructor(
         )
     }
 
-    val uiState = isInitializingFlow.flatMapLatest { isInitializing ->
-        when (isInitializing) {
-            true -> flowOf(SaveItemUiState.Loading)
-            false -> formStateFlow
+    val uiState = initializationState.flatMapLatest { state ->
+        when (state) {
+            is InitializationState.Error -> flowOf(
+                SaveItemUiState.Error(state.message),
+            )
+            InitializationState.Loading -> flowOf(SaveItemUiState.Loading)
+            InitializationState.Success -> formStateFlow
         }
     }.stateIn(
         scope = viewModelScope,
@@ -164,24 +170,33 @@ class SaveItemViewModel @AssistedInject constructor(
 
     private fun setItem(itemId: Int?) {
         viewModelScope.launch {
-            try {
-                if (itemId == null) return@launch
+            initializationState.value = InitializationState.Loading
 
-                getItemByIdUseCase(itemId).onError { errors ->
-                    _events.send(SaveItemEvent.ShowErrors(errors))
-                }.onSuccess { item ->
-                    item ?: return@launch
+            if (itemId == null) {
+                initializationState.value = InitializationState.Success
+                return@launch
+            }
 
-                    previousImageLocalPath = item.imageLocalPath
-                    savedStateHandle[KEY_NAME] = item.name
-                    savedStateHandle[KEY_DESCRIPTION] = item.description
-                    savedStateHandle[KEY_PRICE] = item.price?.toString() ?: ""
-                    savedStateHandle[KEY_IMAGE_PATH] = item.imageLocalPath?.toUri()
-                    savedStateHandle[KEY_BOUGHT_DATE_MILLIS] = item.dateOfPurchase.toUtcEpochMilli()
-                    savedStateHandle[KEY_CURRENCY] = item.currency.name
+            getItemByIdUseCase(itemId).onError { errors ->
+                initializationState.value = InitializationState.Error(errors.first().toUiText())
+            }.onSuccess { item ->
+                if (item == null) {
+                    initializationState.value = InitializationState.Error(
+                        message = BusinessError.ItemNotFound.toUiText(),
+                    )
+                    return@launch
                 }
-            } finally {
-                isInitializingFlow.value = false
+
+                previousImageLocalPath = item.imageLocalPath
+
+                savedStateHandle[KEY_NAME] = item.name
+                savedStateHandle[KEY_DESCRIPTION] = item.description
+                savedStateHandle[KEY_PRICE] = item.price?.toString() ?: ""
+                savedStateHandle[KEY_IMAGE_PATH] = item.imageLocalPath?.toUri()
+                savedStateHandle[KEY_BOUGHT_DATE_MILLIS] = item.dateOfPurchase.toUtcEpochMilli()
+                savedStateHandle[KEY_CURRENCY] = item.currency.name
+
+                initializationState.value = InitializationState.Success
             }
         }
     }
@@ -233,8 +248,13 @@ class SaveItemViewModel @AssistedInject constructor(
                 if (itemId == null) return
 
                 viewModelScope.launch {
-                    deleteItemUseCase(itemId, previousImageLocalPath)
-                    _events.send(SaveItemEvent.NavigateToPreviousScreen)
+                    val result = deleteItemUseCase(itemId, previousImageLocalPath)
+
+                    result.onError { error ->
+                        _events.send(SaveItemEvent.ShowErrors(error))
+                    }.onSuccess {
+                        _events.send(SaveItemEvent.NavigateToPreviousScreen)
+                    }
                 }
             }
 
@@ -337,6 +357,8 @@ sealed interface SaveItemUiState {
             }
         }
     }
+
+    data class Error(val message: UiText) : SaveItemUiState
 }
 
 private data class UserInputData(
@@ -358,3 +380,9 @@ data class PricePerTimeUnitModel(
     val timeUnitsFromPurchase: Int,
     val amount: String = "",
 )
+
+private sealed interface InitializationState {
+    data object Loading : InitializationState
+    data object Success : InitializationState
+    data class Error(val message: UiText) : InitializationState
+}
