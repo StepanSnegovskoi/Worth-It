@@ -1,9 +1,11 @@
 package com.metes.worthit.core.navigation
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import androidx.savedstate.serialization.serializers.ParcelableSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
 
@@ -16,7 +18,7 @@ sealed interface Screen : NavKey {
     @Serializable
     data class SaveItem(
         val itemId: Int? = null,
-        val imagePath: String? = null,
+        @Serializable(with = UriSerializer::class) val imageUri: Uri? = null,
         val sessionId: String,
     ) : Screen
 
@@ -35,3 +37,5 @@ fun NavBackStack<Screen>.safeNavigateBack() {
         removeLastOrNull()
     }
 }
+
+object UriSerializer : ParcelableSerializer<Uri>()

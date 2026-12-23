@@ -26,8 +26,8 @@ class SaveItemUseCase @Inject constructor(
         createdAt: Instant,
         dateOfPurchase: LocalDate,
         description: String,
-        imageUriString: String?,
-        originalImageLocalPath: String?,
+        selectedImageUriString: String?,
+        previousImageLocalPath: String?,
     ): Result<Unit, List<Error>> {
         val validatorResult = itemValidator.validateAll(name, description, dateOfPurchase, price)
 
@@ -39,8 +39,8 @@ class SaveItemUseCase @Inject constructor(
 
         var finalImagePath: String? = null
 
-        if (imageUriString != null) {
-            val saveImageResult = internalRepository.saveImage(imageUriString)
+        if (selectedImageUriString != null) {
+            val saveImageResult = internalRepository.saveImage(selectedImageUriString)
             if (saveImageResult is Result.Error) {
                 return Result.Error(listOf(saveImageResult.data))
             }
@@ -61,18 +61,18 @@ class SaveItemUseCase @Inject constructor(
 
             val isSaved = itemsRepository.saveItem(item)
             if (isSaved) {
-                if (finalImagePath != originalImageLocalPath) {
-                    originalImageLocalPath?.let { internalRepository.deleteFile(it) }
+                if (finalImagePath != previousImageLocalPath) {
+                    previousImageLocalPath?.let { internalRepository.deleteFile(it) }
                 }
                 Result.Success(Unit)
             } else {
-                cleanupNewImage(finalImagePath, originalImageLocalPath)
+                cleanupNewImage(finalImagePath, previousImageLocalPath)
                 Result.Error(listOf(BusinessError.ItemFailedToSave))
             }
         } catch (c: CancellationException) {
             throw c
         } catch (_: Exception) {
-            cleanupNewImage(finalImagePath, originalImageLocalPath)
+            cleanupNewImage(finalImagePath, previousImageLocalPath)
             Result.Error(listOf(BusinessError.ItemFailedToSave))
         }
     }

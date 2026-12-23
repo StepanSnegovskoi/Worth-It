@@ -63,10 +63,11 @@ class SaveItemViewModel @AssistedInject constructor(
     private val clock: Clock,
     currentDateProvider: DateProvider,
     @Assisted private val itemId: Int? = null,
-    @Assisted private val imagePath: String? = null,
+    @Assisted private val imageUri: Uri? = null,
 ) : ViewModel() {
 
     private val isEditingMode = itemId != null
+    private var previousImageLocalPath: String? = null
     private val initialSelectedDateMillis = LocalDate.now(clock).toUtcEpochMilli()
 
     private val isInitializingFlow = MutableStateFlow(true)
@@ -76,7 +77,7 @@ class SaveItemViewModel @AssistedInject constructor(
     val name = savedStateHandle.getStateFlow(KEY_NAME, "")
     val price = savedStateHandle.getStateFlow(KEY_PRICE, "")
     val description = savedStateHandle.getStateFlow(KEY_DESCRIPTION, "")
-    private val imageUriFlow = savedStateHandle.getStateFlow(KEY_IMAGE_PATH, imagePath)
+    private val currentUriFlow = savedStateHandle.getStateFlow(KEY_IMAGE_PATH, imageUri)
     private val dateOfPurchaseMillisFlow = savedStateHandle.getStateFlow(
         key = KEY_BOUGHT_DATE_MILLIS,
         initialValue = initialSelectedDateMillis,
@@ -97,7 +98,7 @@ class SaveItemViewModel @AssistedInject constructor(
         name,
         price,
         description,
-        imageUriFlow,
+        currentUriFlow,
         ::UserInputData,
     )
 
@@ -171,6 +172,7 @@ class SaveItemViewModel @AssistedInject constructor(
                 }.onSuccess { item ->
                     item ?: return@launch
 
+                    previousImageLocalPath = item.imageLocalPath
                     savedStateHandle[KEY_NAME] = item.name
                     savedStateHandle[KEY_DESCRIPTION] = item.description
                     savedStateHandle[KEY_PRICE] = item.price?.toString() ?: ""
@@ -201,7 +203,7 @@ class SaveItemViewModel @AssistedInject constructor(
             }
 
             is SaveItemCommand.SelectImage -> {
-                savedStateHandle[KEY_IMAGE_PATH] = command.uri.toString()
+                savedStateHandle[KEY_IMAGE_PATH] = command.uri
             }
 
             is SaveItemCommand.ChangeDescription -> {
@@ -231,7 +233,7 @@ class SaveItemViewModel @AssistedInject constructor(
                 if (itemId == null) return
 
                 viewModelScope.launch {
-                    deleteItemUseCase(itemId, imagePath)
+                    deleteItemUseCase(itemId, previousImageLocalPath)
                     _events.send(SaveItemEvent.NavigateToPreviousScreen)
                 }
             }
@@ -268,8 +270,8 @@ class SaveItemViewModel @AssistedInject constructor(
                 currency = currentState.currency,
                 createdAt = createdAt,
                 dateOfPurchase = dateOfPurchase,
-                imageUriString = currentState.imageUri,
-                originalImageLocalPath = imagePath,
+                selectedImageUriString = currentState.imageUri?.toString(),
+                previousImageLocalPath = previousImageLocalPath,
             ).onError { errors ->
                 _events.send(SaveItemEvent.ShowErrors(errors))
                 isSavingFlow.value = false
@@ -282,7 +284,7 @@ class SaveItemViewModel @AssistedInject constructor(
     @AssistedFactory
     interface Factory {
 
-        fun create(itemId: Int? = null, imagePath: String? = null): SaveItemViewModel
+        fun create(itemId: Int? = null, imageUri: Uri? = null): SaveItemViewModel
     }
 }
 
@@ -309,7 +311,7 @@ sealed interface SaveItemEvent {
 sealed interface SaveItemUiState {
     data object Loading : SaveItemUiState
     data class Success(
-        val imageUri: String?,
+        val imageUri: Uri?,
         val currency: Currency,
         val dateOfPurchaseMillis: Long,
         val currentDate: LocalDate,
@@ -341,7 +343,7 @@ private data class UserInputData(
     val name: String,
     val price: String,
     val description: String,
-    val imageUri: String?,
+    val imageUri: Uri?,
 )
 
 private data class MetaData(

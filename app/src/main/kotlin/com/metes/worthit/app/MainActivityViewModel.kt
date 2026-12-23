@@ -40,7 +40,7 @@ internal class MainActivityViewModel @Inject constructor(
             is AppIntentEvent.Image -> {
                 navigationManager.navigateTo(
                     Screen.SaveItem(
-                        imagePath = event.imageUri,
+                        imageUri = event.imageUri,
                         sessionId = Uuid.random().toString(),
                     ),
                 )

@@ -60,7 +60,7 @@ internal fun AppNavDisplay(
             entry<Screen.SaveItem> { key ->
                 val viewModel = hiltViewModel<SaveItemViewModel, SaveItemViewModel.Factory>(
                     creationCallback = { factory ->
-                        factory.create(itemId = key.itemId, imagePath = key.imagePath)
+                        factory.create(itemId = key.itemId, imageUri = key.imageUri)
                     },
                 )
 

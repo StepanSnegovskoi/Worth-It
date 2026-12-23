@@ -14,7 +14,7 @@ class SendImageIntentProcessor @Inject constructor() : IntentProcessor {
         return if (type.startsWith("image/")) {
             val uri = intent.getImageUriOrNull()
             if (uri != null) {
-                AppIntentEvent.Image(imageUri = uri.toString())
+                AppIntentEvent.Image(imageUri = uri)
             } else {
                 AppIntentEvent.Ignored
             }

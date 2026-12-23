@@ -1,5 +1,6 @@
 package com.metes.worthit.feature.save.item
 
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.metes.worthit.core.domain.entity.Currency
@@ -29,7 +30,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class SaveItemViewModelTest {
 
@@ -50,7 +54,7 @@ class SaveItemViewModelTest {
         currentDateProvider = FakeCurrentDateProvider()
     }
 
-    private fun createViewModel(itemId: Int? = null, imagePath: String? = null): SaveItemViewModel =
+    private fun createViewModel(itemId: Int? = null, imagePath: Uri? = null): SaveItemViewModel =
         SaveItemViewModel(
             saveItemUseCase = saveItemUseCase,
             getItemByIdUseCase = getItemByIdUseCase,
@@ -61,7 +65,7 @@ class SaveItemViewModelTest {
             clock = testClock,
             currentDateProvider = currentDateProvider,
             itemId = itemId,
-            imagePath = imagePath,
+            imageUri = imagePath,
         )
 
     @Test
@@ -144,8 +148,8 @@ class SaveItemViewModelTest {
                     currency = any(),
                     createdAt = any(),
                     dateOfPurchase = any(),
-                    imageUriString = any(),
-                    originalImageLocalPath = any(),
+                    selectedImageUriString = any(),
+                    previousImageLocalPath = any(),
                 )
             }
 
@@ -180,10 +184,12 @@ class SaveItemViewModelTest {
 
     @Test
     fun `process RemoveItem command calls deleteUseCase and sends Navigate event`() = runTest {
+        val imagePath = "path/to/img"
         coEvery { deleteItemUseCase(any(), any()) } returns Result.Success(Unit)
-        coEvery { getItemByIdUseCase(99) } returns Result.Success(testItem(id = 99))
+        coEvery { getItemByIdUseCase(99) } returns
+            Result.Success(testItem(id = 99, imageLocalPath = imagePath))
 
-        val viewModel = createViewModel(itemId = 99, imagePath = "path/to/img")
+        val viewModel = createViewModel(itemId = 99)
 
         viewModel.events.test {
             viewModel.processCommand(SaveItemCommand.RemoveItem)
@@ -191,7 +197,7 @@ class SaveItemViewModelTest {
             assertEquals(SaveItemEvent.NavigateToPreviousScreen, awaitItem())
 
             coVerify(exactly = 1) {
-                deleteItemUseCase(itemId = 99, itemLocalImagePath = "path/to/img")
+                deleteItemUseCase(itemId = 99, itemLocalImagePath = imagePath)
             }
 
             cancelAndIgnoreRemainingEvents()

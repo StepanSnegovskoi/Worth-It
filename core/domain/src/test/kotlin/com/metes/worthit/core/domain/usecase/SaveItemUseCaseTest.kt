@@ -88,7 +88,7 @@ class SaveItemUseCaseTest {
         coEvery { storageRepository.saveImage("uri", any()) } returns Result.Success("uri")
         coEvery { itemsRepository.saveItem(any()) } returns true
 
-        saveTestItem(imageUriString = "uri")
+        saveTestItem(selectedImageUriString = "uri")
 
         coVerify(exactly = 1) {
             storageRepository.saveImage(any(), any())
@@ -100,7 +100,7 @@ class SaveItemUseCaseTest {
         coEvery { storageRepository.saveImage("newUri", any()) } returns Result.Success("uri")
         coEvery { itemsRepository.saveItem(any()) } returns true
 
-        saveTestItem(imageUriString = "newUri", originalImageLocalPath = "oldPath")
+        saveTestItem(selectedImageUriString = "newUri", previousImageLocalPath = "oldPath")
 
         coVerify(exactly = 1) {
             storageRepository.deleteFile("oldPath")
@@ -114,7 +114,7 @@ class SaveItemUseCaseTest {
             throw Exception("Test error")
         }
 
-        saveTestItem(imageUriString = "newUri", originalImageLocalPath = "oldPath")
+        saveTestItem(selectedImageUriString = "newUri", previousImageLocalPath = "oldPath")
 
         coVerify(exactly = 1) {
             storageRepository.deleteFile("newImagePath")
@@ -144,8 +144,8 @@ class SaveItemUseCaseTest {
         createdAt: Instant = testItem.createdAt,
         dateOfPurchase: LocalDate = testItem.dateOfPurchase,
         description: String = testItem.description ?: "",
-        imageUriString: String? = null,
-        originalImageLocalPath: String? = null,
+        selectedImageUriString: String? = null,
+        previousImageLocalPath: String? = null,
     ) = saveItemUseCase(
         itemId = itemId,
         name = name,
@@ -154,7 +154,7 @@ class SaveItemUseCaseTest {
         createdAt = createdAt,
         dateOfPurchase = dateOfPurchase,
         description = description,
-        imageUriString = imageUriString,
-        originalImageLocalPath = originalImageLocalPath,
+        selectedImageUriString = selectedImageUriString,
+        previousImageLocalPath = previousImageLocalPath,
     )
 }
